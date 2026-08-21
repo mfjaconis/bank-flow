@@ -6,7 +6,7 @@ spring:
     name: auth-service
 
   datasource:
-    url: ${DB_URL}
+    url: ${DB_URL_AUTH}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
     driver-class-name: org.postgresql.Driver
