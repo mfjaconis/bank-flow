@@ -1,5 +1,6 @@
 package com.jaconis.bankflow.account.controller;
 
+import com.jaconis.bankflow.account.dto.AccountExistsResponse;
 import com.jaconis.bankflow.account.dto.AccountResponse;
 import com.jaconis.bankflow.account.dto.BalanceResponse;
 import com.jaconis.bankflow.account.dto.CreateAccountRequest;
@@ -10,6 +11,7 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -92,5 +94,16 @@ public class AccountController {
             @RequestHeader(USER_ID_HEADER) UUID userId
     ) {
         return accountService.getBalance(id, userId);
+    }
+
+    @Operation(summary = "Verificar se a conta existe (uso interno entre serviços)")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "OK",
+                    content = @Content(schema = @Schema(implementation = AccountExistsResponse.class)))
+    })
+    @SecurityRequirements
+    @GetMapping("/{id}/exists")
+    public AccountExistsResponse exists(@PathVariable UUID id) {
+        return accountService.exists(id);
     }
 }

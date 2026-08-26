@@ -149,6 +149,30 @@ class AccountServiceTest {
                 () -> accountService.getBalance(accountId, otherUser));
     }
 
+    @Test
+    void exists_whenPresent_returnsActiveStatus() {
+        UUID accountId = UUID.fromString("11111111-1111-1111-1111-111111111111");
+        UUID userId = UUID.fromString("22222222-2222-2222-2222-222222222222");
+        Account account = account(accountId, userId, "BRL", BigDecimal.ZERO);
+        when(accountRepository.findById(accountId)).thenReturn(Optional.of(account));
+
+        var response = accountService.exists(accountId);
+
+        assertEquals(true, response.exists());
+        assertEquals(AccountStatus.ACTIVE, response.status());
+    }
+
+    @Test
+    void exists_whenMissing_returnsFalse() {
+        UUID accountId = UUID.fromString("11111111-1111-1111-1111-111111111111");
+        when(accountRepository.findById(accountId)).thenReturn(Optional.empty());
+
+        var response = accountService.exists(accountId);
+
+        assertEquals(false, response.exists());
+        assertEquals(null, response.status());
+    }
+
     private static Account account(UUID id, UUID userId, String currency, BigDecimal balance) {
         Account account = new Account(userId, currency);
         ReflectionTestUtils.setField(account, "id", id);

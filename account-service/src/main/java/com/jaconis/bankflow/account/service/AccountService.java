@@ -1,5 +1,6 @@
 package com.jaconis.bankflow.account.service;
 
+import com.jaconis.bankflow.account.dto.AccountExistsResponse;
 import com.jaconis.bankflow.account.dto.AccountResponse;
 import com.jaconis.bankflow.account.dto.BalanceResponse;
 import com.jaconis.bankflow.account.dto.CreateAccountRequest;
@@ -38,6 +39,13 @@ public class AccountService {
     public BalanceResponse getBalance(UUID accountId, UUID requesterId) {
         Account account = findOwnedAccount(accountId, requesterId);
         return new BalanceResponse(account.getId(), account.getBalance(), account.getCurrency());
+    }
+
+    @Transactional(readOnly = true)
+    public AccountExistsResponse exists(UUID accountId) {
+        return accountRepository.findById(accountId)
+                .map(account -> new AccountExistsResponse(true, account.getStatus()))
+                .orElseGet(() -> new AccountExistsResponse(false, null));
     }
 
     private Account findOwnedAccount(UUID accountId, UUID requesterId) {
