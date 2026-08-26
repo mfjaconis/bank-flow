@@ -3,6 +3,7 @@ package com.jaconis.bankflow.transfer.client;
 import com.jaconis.bankflow.transfer.exception.AccountAccessDeniedException;
 import com.jaconis.bankflow.transfer.exception.AccountNotFoundException;
 import com.jaconis.bankflow.transfer.exception.AccountServiceUnavailableException;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -18,7 +19,7 @@ public class AccountClient {
 
     private final RestClient accountRestClient;
 
-    public AccountClient(RestClient accountRestClient) {
+    public AccountClient(@Qualifier("accountRestClient") RestClient accountRestClient) {
         this.accountRestClient = accountRestClient;
     }
 

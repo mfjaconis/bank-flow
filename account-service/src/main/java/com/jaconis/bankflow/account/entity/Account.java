@@ -82,4 +82,21 @@ public class Account {
     public boolean isOwnedBy(UUID ownerId) {
         return userId.equals(ownerId);
     }
+
+    public void debit(BigDecimal amount) {
+        if (amount == null || amount.signum() <= 0) {
+            throw new IllegalArgumentException("Valor de débito inválido");
+        }
+        if (balance.compareTo(amount) < 0) {
+            throw new IllegalStateException("Saldo insuficiente");
+        }
+        this.balance = this.balance.subtract(amount);
+    }
+
+    public void credit(BigDecimal amount) {
+        if (amount == null || amount.signum() <= 0) {
+            throw new IllegalArgumentException("Valor de crédito inválido");
+        }
+        this.balance = this.balance.add(amount);
+    }
 }

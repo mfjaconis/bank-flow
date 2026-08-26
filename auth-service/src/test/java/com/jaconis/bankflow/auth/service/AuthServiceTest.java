@@ -179,4 +179,27 @@ class AuthServiceTest {
     void me_whenUserIdInvalid_throwsUnauthorized() {
         assertThrows(UserNotFoundException.class, () -> authService.me("not-a-uuid"));
     }
+
+    @Test
+    void emailById_ok_returnsEmailFromDatabase() {
+        UUID userId = UUID.fromString("11111111-1111-1111-1111-111111111111");
+        User user = new User();
+        ReflectionTestUtils.setField(user, "id", userId);
+        user.setEmail("db@bankflow.local");
+
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+
+        var res = authService.emailById(userId);
+
+        assertEquals(userId, res.id());
+        assertEquals("db@bankflow.local", res.email());
+    }
+
+    @Test
+    void emailById_whenMissing_throwsNotFound() {
+        UUID userId = UUID.fromString("11111111-1111-1111-1111-111111111111");
+        when(userRepository.findById(userId)).thenReturn(Optional.empty());
+
+        assertThrows(UserNotFoundException.class, () -> authService.emailById(userId));
+    }
 }

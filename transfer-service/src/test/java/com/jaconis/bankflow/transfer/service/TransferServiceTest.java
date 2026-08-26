@@ -15,6 +15,8 @@ import com.jaconis.bankflow.transfer.exception.IdempotencyConflictException;
 import com.jaconis.bankflow.transfer.exception.SameAccountTransferException;
 import com.jaconis.bankflow.transfer.exception.TransferAccessDeniedException;
 import com.jaconis.bankflow.transfer.exception.TransferNotFoundException;
+import com.jaconis.bankflow.transfer.messaging.TransferEventPublisher;
+import com.jaconis.bankflow.transfer.messaging.TransferRequestedEvent;
 import com.jaconis.bankflow.transfer.repository.IdempotencyKeyRepository;
 import com.jaconis.bankflow.transfer.repository.TransferRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -52,6 +54,12 @@ class TransferServiceTest {
     @Mock
     AccountClient accountClient;
 
+    @Mock
+    TransferEventPublisher transferEventPublisher;
+
+    @Mock
+    TransferAuditService transferAuditService;
+
     TransferService transferService;
 
     @BeforeEach
@@ -60,12 +68,14 @@ class TransferServiceTest {
                 transferRepository,
                 idempotencyKeyRepository,
                 accountClient,
-                new ObjectMapper().findAndRegisterModules()
+                new ObjectMapper().findAndRegisterModules(),
+                transferEventPublisher,
+                transferAuditService
         );
     }
 
     @Test
-    void create_ok_persistsPendingTransferAndIdempotencyKey() {
+    void create_ok_persistsPendingTransferPublishesEvent() {
         when(idempotencyKeyRepository.findById("key-1")).thenReturn(Optional.empty());
         when(accountClient.getOwnedAccount(SOURCE, USER_ID))
                 .thenReturn(new AccountView(SOURCE, USER_ID, "ACTIVE", "BRL"));
@@ -90,6 +100,13 @@ class TransferServiceTest {
         verify(idempotencyKeyRepository).save(keyCaptor.capture());
         assertEquals("key-1", keyCaptor.getValue().getIdempotencyKey());
         assertEquals(201, keyCaptor.getValue().getHttpStatus());
+
+        ArgumentCaptor<TransferRequestedEvent> eventCaptor = ArgumentCaptor.forClass(TransferRequestedEvent.class);
+        verify(transferEventPublisher).publishRequestedAfterCommit(eventCaptor.capture());
+        assertEquals(response.id(), eventCaptor.getValue().transferId());
+        assertEquals(SOURCE, eventCaptor.getValue().sourceAccountId());
+        assertEquals(DEST, eventCaptor.getValue().destinationAccountId());
+        verify(transferAuditService).logCreated(any(Transfer.class), any(UUID.class));
     }
 
     @Test
@@ -122,6 +139,8 @@ class TransferServiceTest {
         assertEquals(stored.amount(), response.amount());
         verify(transferRepository, never()).save(any());
         verify(accountClient, never()).getOwnedAccount(any(), any());
+        verify(transferEventPublisher, never()).publishRequestedAfterCommit(any());
+        verify(transferAuditService, never()).logCreated(any(), any());
     }
 
     @Test

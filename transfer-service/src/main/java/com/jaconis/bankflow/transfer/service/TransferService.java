@@ -15,8 +15,13 @@ import com.jaconis.bankflow.transfer.exception.IdempotencyConflictException;
 import com.jaconis.bankflow.transfer.exception.SameAccountTransferException;
 import com.jaconis.bankflow.transfer.exception.TransferAccessDeniedException;
 import com.jaconis.bankflow.transfer.exception.TransferNotFoundException;
+import com.jaconis.bankflow.transfer.messaging.TransferEventPublisher;
+import com.jaconis.bankflow.transfer.messaging.TransferRequestedEvent;
 import com.jaconis.bankflow.transfer.repository.IdempotencyKeyRepository;
 import com.jaconis.bankflow.transfer.repository.TransferRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
 import java.util.HexFormat;
 import java.util.Optional;
 import java.util.UUID;
@@ -31,23 +37,30 @@ import java.util.UUID;
 @Service
 public class TransferService {
 
+    private static final Logger log = LoggerFactory.getLogger(TransferService.class);
     private static final String DEFAULT_CURRENCY = "BRL";
 
     private final TransferRepository transferRepository;
     private final IdempotencyKeyRepository idempotencyKeyRepository;
     private final AccountClient accountClient;
     private final ObjectMapper objectMapper;
+    private final TransferEventPublisher transferEventPublisher;
+    private final TransferAuditService transferAuditService;
 
     public TransferService(
             TransferRepository transferRepository,
             IdempotencyKeyRepository idempotencyKeyRepository,
             AccountClient accountClient,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            TransferEventPublisher transferEventPublisher,
+            TransferAuditService transferAuditService
     ) {
         this.transferRepository = transferRepository;
         this.idempotencyKeyRepository = idempotencyKeyRepository;
         this.accountClient = accountClient;
         this.objectMapper = objectMapper;
+        this.transferEventPublisher = transferEventPublisher;
+        this.transferAuditService = transferAuditService;
     }
 
     @Transactional
@@ -56,6 +69,7 @@ public class TransferService {
 
         Optional<IdempotencyKeyEntity> existing = idempotencyKeyRepository.findById(idempotencyKey);
         if (existing.isPresent()) {
+            log.info("Idempotent replay for key={}", idempotencyKey);
             return replayOrConflict(existing.get(), bodyHash);
         }
 
@@ -77,6 +91,34 @@ public class TransferService {
                 serialize(response),
                 HttpStatus.CREATED.value()
         ));
+
+        UUID eventId = UUID.randomUUID();
+        MDC.put("transferId", saved.getId().toString());
+        MDC.put("eventId", eventId.toString());
+        try {
+            log.info(
+                    "Transfer created PENDING transferId={} amount={} source={} destination={}",
+                    saved.getId(),
+                    saved.getAmount(),
+                    saved.getSourceAccountId(),
+                    saved.getDestinationAccountId()
+            );
+
+            transferEventPublisher.publishRequestedAfterCommit(new TransferRequestedEvent(
+                    eventId,
+                    saved.getId(),
+                    saved.getSourceAccountId(),
+                    saved.getDestinationAccountId(),
+                    saved.getAmount(),
+                    saved.getCurrency(),
+                    saved.getRequestedByUserId(),
+                    Instant.now()
+            ));
+            transferAuditService.logCreated(saved, eventId);
+        } finally {
+            MDC.remove("transferId");
+            MDC.remove("eventId");
+        }
 
         return response;
     }

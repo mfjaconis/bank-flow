@@ -1,5 +1,6 @@
 package com.jaconis.bankflow.auth.config;
 
+import com.jaconis.bankflow.auth.security.InternalApiKeyFilter;
 import com.jaconis.bankflow.auth.security.JwtAuthenticationEntryPoint;
 import com.jaconis.bankflow.auth.security.JwtAuthenticationFilter;
 import com.jaconis.bankflow.auth.security.RateLimitFilter;
@@ -19,15 +20,18 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final InternalApiKeyFilter internalApiKeyFilter;
     private final JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint;
     private final ObjectProvider<RateLimitFilter> rateLimitFilter;
 
     public SecurityConfig(
             JwtAuthenticationFilter jwtAuthenticationFilter,
+            InternalApiKeyFilter internalApiKeyFilter,
             JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint,
             ObjectProvider<RateLimitFilter> rateLimitFilter
     ) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
+        this.internalApiKeyFilter = internalApiKeyFilter;
         this.jwtAuthenticationEntryPoint = jwtAuthenticationEntryPoint;
         this.rateLimitFilter = rateLimitFilter;
     }
@@ -46,13 +50,15 @@ public class SecurityConfig {
                                 "/swagger-ui/**",
                                 "/swagger-ui.html"
                         ).permitAll()
+                        .requestMatchers("/internal/**").hasRole("INTERNAL")
                         .anyRequest().authenticated()
                 )
+                .addFilterBefore(internalApiKeyFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
         RateLimitFilter filter = rateLimitFilter.getIfAvailable();
         if (filter != null) {
-            http.addFilterBefore(filter, JwtAuthenticationFilter.class);
+            http.addFilterBefore(filter, InternalApiKeyFilter.class);
         }
 
         return http.build();
@@ -63,6 +69,15 @@ public class SecurityConfig {
             JwtAuthenticationFilter filter
     ) {
         FilterRegistrationBean<JwtAuthenticationFilter> registration = new FilterRegistrationBean<>(filter);
+        registration.setEnabled(false);
+        return registration;
+    }
+
+    @Bean
+    FilterRegistrationBean<InternalApiKeyFilter> internalApiKeyFilterRegistration(
+            InternalApiKeyFilter filter
+    ) {
+        FilterRegistrationBean<InternalApiKeyFilter> registration = new FilterRegistrationBean<>(filter);
         registration.setEnabled(false);
         return registration;
     }

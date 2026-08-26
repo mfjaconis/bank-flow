@@ -43,6 +43,10 @@ app:
     secret: ${JWT_SECRET:bankflow-local-dev-secret-key-32b!}
     expiration-ms: 900000
 
+  # Chave serviço-a-serviço; em prod use INTERNAL_API_KEY forte via env
+  internal:
+    api-key: ${INTERNAL_API_KEY:bankflow-local-internal-api-key}
+
   account-service:
     base-url: ${ACCOUNT_SERVICE_URI:http://localhost:8081}
 

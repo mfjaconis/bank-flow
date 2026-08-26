@@ -19,6 +19,12 @@ spring:
       hibernate:
         format_sql: true
 
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:bankflow}
+    password: ${RABBITMQ_PASS:bankflow}
+
 management:
   endpoints:
     web:
@@ -31,3 +37,7 @@ springdoc:
   swagger-ui:
     path: /swagger-ui.html
     operationsSorter: method
+
+logging:
+  pattern:
+    console: "%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %-5level [%thread] [requestId=%X{requestId:-} eventId=%X{eventId:-} transferId=%X{transferId:-}] %logger{36} - %msg%n"

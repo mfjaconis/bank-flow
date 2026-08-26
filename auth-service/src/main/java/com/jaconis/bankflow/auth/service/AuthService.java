@@ -5,6 +5,7 @@ import com.jaconis.bankflow.auth.dto.AuthResponse;
 import com.jaconis.bankflow.auth.dto.LoginRequest;
 import com.jaconis.bankflow.auth.dto.MeResponse;
 import com.jaconis.bankflow.auth.dto.RegisterRequest;
+import com.jaconis.bankflow.auth.dto.UserEmailResponse;
 import com.jaconis.bankflow.auth.entity.User;
 import com.jaconis.bankflow.auth.exception.AccountProvisioningException;
 import com.jaconis.bankflow.auth.exception.EmailAlreadyRegisteredException;
@@ -84,5 +85,12 @@ public class AuthService {
                 .orElseThrow(UserNotFoundException::new);
 
         return new MeResponse(user.getId(), user.getEmail(), user.getRole(), user.getCreatedAt());
+    }
+
+    @Transactional(readOnly = true)
+    public UserEmailResponse emailById(UUID userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(UserNotFoundException::new);
+        return new UserEmailResponse(user.getId(), user.getEmail());
     }
 }

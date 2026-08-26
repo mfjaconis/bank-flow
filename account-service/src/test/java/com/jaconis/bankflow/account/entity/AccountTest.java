@@ -34,4 +34,24 @@ class AccountTest {
         account.activate();
         assertEquals(AccountStatus.ACTIVE, account.getStatus());
     }
+
+    @Test
+    void debit_and_credit_updateBalance() {
+        Account account = new Account(UUID.randomUUID(), "BRL");
+        account.credit(new BigDecimal("100.00"));
+        assertEquals(new BigDecimal("100.00"), account.getBalance());
+
+        account.debit(new BigDecimal("40.00"));
+        assertEquals(new BigDecimal("60.00"), account.getBalance());
+    }
+
+    @Test
+    void debit_whenInsufficient_throws() {
+        Account account = new Account(UUID.randomUUID(), "BRL");
+        account.credit(new BigDecimal("10.00"));
+        org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalStateException.class,
+                () -> account.debit(new BigDecimal("11.00"))
+        );
+    }
 }
