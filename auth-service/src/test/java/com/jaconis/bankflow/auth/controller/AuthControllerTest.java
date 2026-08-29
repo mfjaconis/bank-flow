@@ -48,7 +48,7 @@ class AuthControllerTest {
     void register_ok_returns201() throws Exception {
         UUID accountId = UUID.fromString("11111111-1111-1111-1111-111111111111");
         when(authService.register(any()))
-                .thenReturn(new AuthResponse("User registered", "a@b.com", null, accountId));
+                .thenReturn(new AuthResponse("User registered", "a@b.com", null, null, accountId));
 
         mockMvc.perform(post("/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -92,7 +92,13 @@ class AuthControllerTest {
     @Test
     void login_ok_returns200() throws Exception {
         when(authService.login(any()))
-                .thenReturn(new AuthResponse("Login realizado com sucesso!", "a@b.com", "token", null));
+                .thenReturn(new AuthResponse(
+                        "Login realizado com sucesso!",
+                        "a@b.com",
+                        "token",
+                        "refresh-token",
+                        null
+                ));
 
         mockMvc.perform(post("/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -102,7 +108,56 @@ class AuthControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.email").value("a@b.com"))
                 .andExpect(jsonPath("$.token").value("token"))
+                .andExpect(jsonPath("$.refreshToken").value("refresh-token"))
                 .andExpect(jsonPath("$.accountId").doesNotExist());
+    }
+
+    @Test
+    void refresh_ok_returns200() throws Exception {
+        when(authService.refresh(any()))
+                .thenReturn(new AuthResponse(
+                        "Token renovado com sucesso",
+                        "a@b.com",
+                        "new-token",
+                        "new-refresh",
+                        null
+                ));
+
+        mockMvc.perform(post("/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"refreshToken":"old-refresh"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.token").value("new-token"))
+                .andExpect(jsonPath("$.refreshToken").value("new-refresh"));
+    }
+
+    @Test
+    void refresh_whenInvalidToken_returns401() throws Exception {
+        when(authService.refresh(any())).thenThrow(new com.jaconis.bankflow.auth.exception.InvalidRefreshTokenException());
+
+        mockMvc.perform(post("/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"refreshToken":"bad"}
+                                """))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.message").value("Refresh token inválido ou expirado"))
+                .andExpect(jsonPath("$.path").value("/auth/refresh"));
+    }
+
+    @Test
+    void refresh_validationError_returns400() throws Exception {
+        mockMvc.perform(post("/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"refreshToken":""}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.path").value("/auth/refresh"));
     }
 
     @Test

@@ -4,6 +4,7 @@ import com.jaconis.bankflow.auth.client.AccountClient;
 import com.jaconis.bankflow.auth.dto.AuthResponse;
 import com.jaconis.bankflow.auth.dto.LoginRequest;
 import com.jaconis.bankflow.auth.dto.MeResponse;
+import com.jaconis.bankflow.auth.dto.RefreshRequest;
 import com.jaconis.bankflow.auth.dto.RegisterRequest;
 import com.jaconis.bankflow.auth.dto.UserEmailResponse;
 import com.jaconis.bankflow.auth.entity.User;
@@ -25,17 +26,20 @@ public class AuthService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final RefreshTokenService refreshTokenService;
     private final AccountClient accountClient;
 
     public AuthService(
             UserRepository userRepository,
             PasswordEncoder passwordEncoder,
             JwtService jwtService,
+            RefreshTokenService refreshTokenService,
             AccountClient accountClient
     ) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
+        this.refreshTokenService = refreshTokenService;
         this.accountClient = accountClient;
     }
 
@@ -54,13 +58,14 @@ public class AuthService {
 
         try {
             UUID accountId = accountClient.createDefaultAccount(saved.getId());
-            return new AuthResponse("User registered", saved.getEmail(), null, accountId);
+            return new AuthResponse("User registered", saved.getEmail(), null, null, accountId);
         } catch (AccountProvisioningException ex) {
             userRepository.delete(saved);
             throw ex;
         }
     }
 
+    @Transactional
     public AuthResponse login(LoginRequest request) {
         User user = userRepository.findByEmail(request.email())
                 .orElseThrow(InvalidCredentialsException::new);
@@ -69,8 +74,13 @@ public class AuthService {
             throw new InvalidCredentialsException();
         }
 
-        String token = jwtService.generateToken(user);
-        return new AuthResponse("Login realizado com sucesso!", user.getEmail(), token, null);
+        return buildTokenResponse(user, "Login realizado com sucesso!");
+    }
+
+    @Transactional
+    public AuthResponse refresh(RefreshRequest request) {
+        User user = refreshTokenService.revokeAndGetUser(request.refreshToken());
+        return buildTokenResponse(user, "Token renovado com sucesso");
     }
 
     public MeResponse me(String userId) {
@@ -92,5 +102,15 @@ public class AuthService {
         User user = userRepository.findById(userId)
                 .orElseThrow(UserNotFoundException::new);
         return new UserEmailResponse(user.getId(), user.getEmail());
+    }
+
+    private AuthResponse buildTokenResponse(User user, String message) {
+        return new AuthResponse(
+                message,
+                user.getEmail(),
+                jwtService.generateToken(user),
+                refreshTokenService.issue(user),
+                null
+        );
     }
 }

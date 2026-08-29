@@ -42,6 +42,7 @@ app:
     # Default só para local; em prod use JWT_SECRET forte via env
     secret: ${JWT_SECRET:bankflow-local-dev-secret-key-32b!}
     expiration-ms: 900000
+    refresh-expiration-ms: 604800000
 
   # Chave serviço-a-serviço; em prod use INTERNAL_API_KEY forte via env
   internal:
@@ -57,3 +58,4 @@ app:
     paths:
       - /auth/login
       - /auth/register
+      - /auth/refresh

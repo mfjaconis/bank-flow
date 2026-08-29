@@ -64,6 +64,12 @@ public class OpenApiConfig {
                                 "401", "Credenciais inválidas",
                                 "429", "Rate limit"
                         )))))
+                .path("/auth/refresh", new PathItem().post(publicOp("Auth", "Renovar JWT")
+                        .responses(responses(Map.of(
+                                "200", "OK",
+                                "401", "Refresh token inválido",
+                                "429", "Rate limit"
+                        )))))
                 .path("/auth/me", new PathItem().get(securedOp("Auth", "Usuário autenticado")
                         .responses(responses(Map.of(
                                 "200", "OK",

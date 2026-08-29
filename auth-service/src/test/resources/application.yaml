@@ -2,6 +2,7 @@ app:
   jwt:
     secret: test-secret-key-at-least-32-bytes-long!!
     expiration-ms: 900000
+    refresh-expiration-ms: 604800000
   internal:
     api-key: test-internal-key
   account-service:

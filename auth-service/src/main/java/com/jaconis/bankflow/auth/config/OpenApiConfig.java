@@ -20,8 +20,8 @@ public class OpenApiConfig {
                         .title("Auth Service")
                         .version("1.0")
                         .description("""
-                                Autenticação do BankFlow: registro, login (JWT) e perfil do usuário autenticado.
-                                Rate limit em /auth/login e /auth/register (Bucket4j + Redis).
+                                Autenticação do BankFlow: registro, login (JWT + refresh token), renovação e perfil.
+                                Rate limit em /auth/login, /auth/register e /auth/refresh (Bucket4j + Redis).
                                 """))
                 .addSecurityItem(new SecurityRequirement().addList(BEARER))
                 .components(new Components().addSecuritySchemes(BEARER,

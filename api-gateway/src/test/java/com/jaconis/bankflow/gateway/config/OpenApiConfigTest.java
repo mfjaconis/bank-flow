@@ -17,6 +17,7 @@ class OpenApiConfigTest {
         assertNotNull(openAPI.getComponents().getSecuritySchemes().get("bearerAuth"));
         assertNotNull(openAPI.getComponents().getSchemas().get("ErrorResponse"));
         assertTrue(openAPI.getPaths().containsKey("/auth/login"));
+        assertTrue(openAPI.getPaths().containsKey("/auth/refresh"));
         assertTrue(openAPI.getPaths().containsKey("/auth/me"));
         assertTrue(openAPI.getPaths().containsKey("/accounts"));
         assertTrue(openAPI.getPaths().containsKey("/transfers"));

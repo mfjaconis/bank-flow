@@ -30,6 +30,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     private static final Set<String> PUBLIC_EXACT = Set.of(
             "/auth/login",
             "/auth/register",
+            "/auth/refresh",
             "/actuator/health"
     );
 

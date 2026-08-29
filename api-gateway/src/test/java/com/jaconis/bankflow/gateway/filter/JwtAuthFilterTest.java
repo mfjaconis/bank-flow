@@ -32,6 +32,18 @@ class JwtAuthFilterTest {
     FilterChain filterChain;
 
     @Test
+    void skipsFilter_forPublicRefresh() throws Exception {
+        JwtAuthFilter filter = new JwtAuthFilter(jwtService);
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/auth/refresh");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, filterChain);
+
+        verify(jwtService, never()).isValid(any());
+        verify(filterChain).doFilter(request, response);
+    }
+
+    @Test
     void skipsFilter_forPublicLogin() throws Exception {
         JwtAuthFilter filter = new JwtAuthFilter(jwtService);
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/auth/login");

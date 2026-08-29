@@ -4,11 +4,13 @@ import com.jaconis.bankflow.auth.client.AccountClient;
 import com.jaconis.bankflow.auth.dto.AuthResponse;
 import com.jaconis.bankflow.auth.dto.LoginRequest;
 import com.jaconis.bankflow.auth.dto.MeResponse;
+import com.jaconis.bankflow.auth.dto.RefreshRequest;
 import com.jaconis.bankflow.auth.dto.RegisterRequest;
 import com.jaconis.bankflow.auth.entity.User;
 import com.jaconis.bankflow.auth.exception.AccountProvisioningException;
 import com.jaconis.bankflow.auth.exception.EmailAlreadyRegisteredException;
 import com.jaconis.bankflow.auth.exception.InvalidCredentialsException;
+import com.jaconis.bankflow.auth.exception.InvalidRefreshTokenException;
 import com.jaconis.bankflow.auth.exception.UserNotFoundException;
 import com.jaconis.bankflow.auth.repository.UserRepository;
 import com.jaconis.bankflow.auth.security.JwtService;
@@ -42,6 +44,8 @@ class AuthServiceTest {
     @Mock
     JwtService jwtService;
     @Mock
+    RefreshTokenService refreshTokenService;
+    @Mock
     AccountClient accountClient;
     @InjectMocks
     AuthService authService;
@@ -65,6 +69,7 @@ class AuthServiceTest {
         assertEquals("User registered", res.message());
         assertEquals("a@b.com", res.email());
         assertNull(res.token());
+        assertNull(res.refreshToken());
         assertEquals(accountId, res.accountId());
 
         ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
@@ -106,7 +111,7 @@ class AuthServiceTest {
     }
 
     @Test
-    void login_ok_returnsToken() {
+    void login_ok_returnsAccessAndRefreshTokens() {
         User user = new User();
         user.setEmail("a@b.com");
         user.setPassword("hash");
@@ -114,12 +119,14 @@ class AuthServiceTest {
         when(userRepository.findByEmail("a@b.com")).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("123456", "hash")).thenReturn(true);
         when(jwtService.generateToken(user)).thenReturn("jwt-token");
+        when(refreshTokenService.issue(user)).thenReturn("refresh-token");
 
         AuthResponse res = authService.login(new LoginRequest("a@b.com", "123456"));
 
         assertEquals("Login realizado com sucesso!", res.message());
         assertEquals("a@b.com", res.email());
         assertEquals("jwt-token", res.token());
+        assertEquals("refresh-token", res.refreshToken());
         assertNull(res.accountId());
     }
 
@@ -131,6 +138,7 @@ class AuthServiceTest {
                 () -> authService.login(new LoginRequest("a@b.com", "123456")));
 
         verify(jwtService, never()).generateToken(any());
+        verify(refreshTokenService, never()).issue(any());
     }
 
     @Test
@@ -144,6 +152,33 @@ class AuthServiceTest {
 
         assertThrows(InvalidCredentialsException.class,
                 () -> authService.login(new LoginRequest("a@b.com", "123456")));
+
+        verify(jwtService, never()).generateToken(any());
+        verify(refreshTokenService, never()).issue(any());
+    }
+
+    @Test
+    void refresh_ok_rotatesTokens() {
+        User user = new User();
+        user.setEmail("a@b.com");
+        when(refreshTokenService.revokeAndGetUser("old-refresh")).thenReturn(user);
+        when(jwtService.generateToken(user)).thenReturn("new-jwt");
+        when(refreshTokenService.issue(user)).thenReturn("new-refresh");
+
+        AuthResponse res = authService.refresh(new RefreshRequest("old-refresh"));
+
+        assertEquals("Token renovado com sucesso", res.message());
+        assertEquals("new-jwt", res.token());
+        assertEquals("new-refresh", res.refreshToken());
+    }
+
+    @Test
+    void refresh_whenInvalidToken_throwsUnauthorized() {
+        when(refreshTokenService.revokeAndGetUser("bad"))
+                .thenThrow(new InvalidRefreshTokenException());
+
+        assertThrows(InvalidRefreshTokenException.class,
+                () -> authService.refresh(new RefreshRequest("bad")));
 
         verify(jwtService, never()).generateToken(any());
     }

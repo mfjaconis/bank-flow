@@ -14,8 +14,11 @@ public record AuthResponse(
         @Schema(example = "user@example.com")
         String email,
 
-        @Schema(description = "JWT (apenas no login)", example = "eyJhbGciOiJIUzI1NiJ9...")
+        @Schema(description = "JWT de acesso (login/refresh)", example = "eyJhbGciOiJIUzI1NiJ9...")
         String token,
+
+        @Schema(description = "Refresh token opaco (login/refresh)", example = "dGhpcy1pcy1hLXJlZnJlc2gtdG9rZW4")
+        String refreshToken,
 
         @Schema(description = "Conta criada no registro", example = "11111111-1111-1111-1111-111111111111")
         UUID accountId

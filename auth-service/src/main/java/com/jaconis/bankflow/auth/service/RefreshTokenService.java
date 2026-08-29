@@ -1,0 +1,81 @@
+package com.jaconis.bankflow.auth.service;
+
+import com.jaconis.bankflow.auth.entity.RefreshToken;
+import com.jaconis.bankflow.auth.entity.User;
+import com.jaconis.bankflow.auth.exception.InvalidRefreshTokenException;
+import com.jaconis.bankflow.auth.repository.RefreshTokenRepository;
+import com.jaconis.bankflow.auth.repository.UserRepository;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.HexFormat;
+
+@Service
+public class RefreshTokenService {
+
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+
+    private final RefreshTokenRepository refreshTokenRepository;
+    private final UserRepository userRepository;
+    private final long refreshExpirationMs;
+
+    public RefreshTokenService(
+            RefreshTokenRepository refreshTokenRepository,
+            UserRepository userRepository,
+            @Value("${app.jwt.refresh-expiration-ms}") long refreshExpirationMs
+    ) {
+        this.refreshTokenRepository = refreshTokenRepository;
+        this.userRepository = userRepository;
+        this.refreshExpirationMs = refreshExpirationMs;
+    }
+
+    @Transactional
+    public String issue(User user) {
+        String rawToken = generateRawToken();
+        refreshTokenRepository.save(new RefreshToken(
+                hash(rawToken),
+                user.getId(),
+                Instant.now().plusMillis(refreshExpirationMs)
+        ));
+        return rawToken;
+    }
+
+    @Transactional
+    public User revokeAndGetUser(String rawToken) {
+        RefreshToken token = refreshTokenRepository.findByTokenHashAndRevokedAtIsNull(hash(rawToken))
+                .orElseThrow(InvalidRefreshTokenException::new);
+
+        if (!token.isActive()) {
+            throw new InvalidRefreshTokenException();
+        }
+
+        token.revoke();
+        refreshTokenRepository.save(token);
+
+        return userRepository.findById(token.getUserId())
+                .orElseThrow(InvalidRefreshTokenException::new);
+    }
+
+    static String hash(String rawToken) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] hash = digest.digest(rawToken.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(hash);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 não disponível", e);
+        }
+    }
+
+    private static String generateRawToken() {
+        byte[] bytes = new byte[32];
+        SECURE_RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+}
