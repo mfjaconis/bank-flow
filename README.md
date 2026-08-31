@@ -1,17 +1,23 @@
 # BankFlow
 
-Plataforma bancária em microserviços com Spring Boot. O cliente fala com o **API Gateway**; autenticação, contas e (em breve) transferências ficam em serviços separados.
+[![CI](https://github.com/mfjaconis/bank-flow/actions/workflows/ci.yml/badge.svg)](https://github.com/mfjaconis/bank-flow/actions/workflows/ci.yml)
+
+Plataforma bancária em microserviços com **Java 21** e **Spring Boot**. O cliente fala apenas com o **API Gateway**; autenticação, contas e transferências ficam em serviços separados, com processamento assíncrono via **RabbitMQ**.
 
 ## Stack
 
 | Camada | Tecnologia |
 |--------|------------|
-| Runtime | Java 21, Spring Boot 4.1, Spring Cloud 2025.1 |
-| Build | Maven (wrapper `mvnw` / `mvnw.cmd`) |
-| Dados | PostgreSQL 16, Redis 7 |
-| Mensageria | RabbitMQ 3.13 (infra pronta; uso de negócio ainda não) |
-| Auth | JWT (HS256), senha com Argon2 |
+| Runtime | Java 21, Spring Boot 4.1, Spring Cloud Gateway 2025.1 |
+| Build | Maven multi-módulo (`mvnw` / `mvnw.cmd`) |
+| Dados | PostgreSQL 16, Spring Data JPA |
+| Cache / rate limit | Redis 7, Bucket4j |
+| Mensageria | RabbitMQ 3.13 (transferências assíncronas) |
+| E-mail (local) | Mailpit (SMTP `1025`, UI `8025`) |
+| Auth | JWT (HS256), refresh token opaco com rotação, Argon2 |
+| HTTP entre serviços | RestClient |
 | Docs | springdoc OpenAPI / Swagger UI |
+| CI | GitHub Actions (`mvn test`) |
 
 ## Arquitetura
 
@@ -28,22 +34,41 @@ Cliente (Postman / front)
         /transfers/** → transfer-service  :8082
 ```
 
-| Serviço | Porta | Status |
-|---------|-------|--------|
-| `api-gateway` | 8080 | JWT, rate limit, roteamento, Swagger |
-| `auth-service` | 8084 | Register, login, `/me`; cria conta no registro |
-| `account-service` | 8081 | Criar conta, consultar conta e saldo |
-| `transfer-service` | 8082 | Skeleton (só health) |
+### Fluxo de transferência (assíncrono)
 
-No **registro**, o `auth-service` chama o `account-service` via HTTP (`RestClient`). Se a criação da conta falhar, o usuário é removido e a API responde `503`.
+```text
+POST /transfers (PENDING)
+        │
+        ▼
+transfer-service ──► RabbitMQ (TransferRequested)
+        │
+        ▼
+account-service  debit/credit + idempotência (processed_events)
+        │
+        ▼
+RabbitMQ (COMPLETED / FAILED) ──► transfer-service
+        │
+        ├─ atualiza status (COMPLETED / FAILED)
+        ├─ audit_transfer_logs (banco)
+        └─ e-mail ao usuário (e-mail resolvido no auth-service via API interna)
+```
+
+| Serviço | Porta | Responsabilidades |
+|---------|-------|-------------------|
+| `api-gateway` | 8080 | JWT, rate limit, roteamento, Swagger agregado |
+| `auth-service` | 8084 | Register, login, refresh token, `/me`; provisiona conta no registro |
+| `account-service` | 8081 | Contas, saldo, settlement de transferências (consumer RabbitMQ) |
+| `transfer-service` | 8082 | Transferências com idempotência, publish/consume de eventos, e-mail, auditoria |
+
+No **registro**, o `auth-service` chama o `account-service` via HTTP. Se a criação da conta falhar, o usuário é removido (rollback) e a API responde `503`.
 
 ## Pré-requisitos
 
 - JDK 21+
 - Docker + Docker Compose
-- Maven Wrapper (já no repositório)
+- Maven Wrapper (incluso no repositório)
 
-## Subir a infraestrutura
+## Infraestrutura local
 
 Na raiz do projeto:
 
@@ -51,78 +76,100 @@ Na raiz do projeto:
 docker compose up -d
 ```
 
-Sobe:
-
 | Container | Portas | Credenciais padrão |
 |-----------|--------|--------------------|
-| Postgres | `5432` | user `bankflow` / pass `postgres` |
+| Postgres | `5432` | `bankflow` / `postgres` |
 | Redis | `6379` | — |
-| RabbitMQ | `5672`, management `15672` | `bankflow` / `bankflow` |
+| RabbitMQ | `5672`, UI `15672` | `bankflow` / `bankflow` |
+| Mailpit | SMTP `1025`, UI `8025` | — |
 
 Bancos criados no init: `auth`, `accounts`, `transfers`.
 
 ## Variáveis de ambiente
 
-O `auth-service` **exige** datasource via env (sem default no YAML):
+Cada serviço carrega um `.env` local (gitignored) via **dotenv-java** na inicialização. Crie os arquivos a partir dos exemplos abaixo.
 
-```powershell
-$env:DB_URL = "jdbc:postgresql://localhost:5432/auth"
-$env:DB_USERNAME = "bankflow"
-$env:DB_PASSWORD = "postgres"
+### auth-service/.env
+
+```env
+DB_URL_AUTH=jdbc:postgresql://localhost:5432/auth
+DB_USERNAME=bankflow
+DB_PASSWORD=postgres
+INTERNAL_API_KEY=bankflow-local-internal-api-key
 ```
 
-Úteis (opcionais em local):
+### account-service/.env
 
-| Variável | Default típico | Onde |
-|----------|----------------|------|
-| `JWT_SECRET` | chave de dev no YAML | gateway + auth (**mesmo valor** nos dois) |
+```env
+DB_URL_ACCOUNT=jdbc:postgresql://localhost:5432/accounts
+DB_USERNAME=bankflow
+DB_PASSWORD=postgres
+```
+
+### transfer-service/.env
+
+```env
+DB_URL_TRANSFER=jdbc:postgresql://localhost:5432/transfers
+DB_USERNAME=bankflow
+DB_PASSWORD=postgres
+INTERNAL_API_KEY=bankflow-local-internal-api-key
+```
+
+### Variáveis compartilhadas (opcionais)
+
+| Variável | Default local | Onde |
+|----------|---------------|------|
+| `JWT_SECRET` | chave de dev no YAML | gateway + auth (**mesmo valor**) |
+| `INTERNAL_API_KEY` | ver acima | auth + transfer (API interna) |
 | `REDIS_HOST` / `REDIS_PORT` | `localhost` / `6379` | gateway + auth |
-| `ACCOUNT_SERVICE_URI` | `http://localhost:8081` | auth (client) e gateway (rota) |
-| `AUTH_SERVICE_URI` | `http://localhost:8084` | gateway |
+| `RABBITMQ_*` | `localhost:5672`, `bankflow`/`bankflow` | account + transfer |
+| `MAIL_HOST` / `MAIL_PORT` | `localhost` / `1025` | transfer (Mailpit) |
+| `AUTH_SERVICE_URI` | `http://localhost:8084` | gateway, transfer |
+| `ACCOUNT_SERVICE_URI` | `http://localhost:8081` | gateway, auth, transfer |
 | `TRANSFER_SERVICE_URI` | `http://localhost:8082` | gateway |
-
-O `account-service` já tem defaults de DB apontando para `accounts`.
 
 ## Rodar os serviços
 
-Em terminais separados (PowerShell), na raiz ou em cada módulo:
+Com a infra Docker ativa, suba **nesta ordem** (terminais separados):
 
 ```powershell
-# Infra já deve estar up
 cd C:\Projects\BankFlow
 
-# account-service (o auth depende dele no register)
+# 1) account-service (auth depende dele no register)
 cd account-service
-..\mvnw spring-boot:run
+..\mvnw.cmd spring-boot:run
 
-# auth-service (com DB_URL etc. definidos)
+# 2) auth-service
 cd ..\auth-service
-..\mvnw spring-boot:run
+..\mvnw.cmd spring-boot:run
 
-# api-gateway
+# 3) transfer-service (RabbitMQ + Mailpit + auth para e-mail)
+cd ..\transfer-service
+..\mvnw.cmd spring-boot:run
+
+# 4) api-gateway
 cd ..\api-gateway
-..\mvnw spring-boot:run
+..\mvnw.cmd spring-boot:run
 ```
 
-`transfer-service` é opcional por enquanto.
+Swagger do gateway: `http://localhost:8080/swagger-ui.html`
 
 ## API (via gateway)
 
 Base: `http://localhost:8080`
 
-### Públicas (sem token)
+### Públicas (sem JWT)
 
 | Método | Path | Descrição |
 |--------|------|-----------|
 | `POST` | `/auth/register` | Cria usuário + conta padrão |
-| `POST` | `/auth/login` | Retorna JWT |
+| `POST` | `/auth/login` | Retorna `token` (JWT) + `refreshToken` |
+| `POST` | `/auth/refresh` | Renova JWT com rotação do refresh token |
 | `GET` | `/actuator/health` | Health do gateway |
-
-Swagger do gateway: `http://localhost:8080/swagger-ui.html`
 
 ### Protegidas (`Authorization: Bearer <token>`)
 
-O gateway valida o JWT e **injeta** `X-User-Id` (não envie esse header pelo Postman no fluxo normal).
+O gateway valida o JWT e injeta `X-User-Id` e `X-User-Role`. **Não** envie esses headers manualmente no fluxo normal.
 
 | Método | Path | Descrição |
 |--------|------|-----------|
@@ -130,32 +177,52 @@ O gateway valida o JWT e **injeta** `X-User-Id` (não envie esse header pelo Pos
 | `POST` | `/accounts` | Abrir conta |
 | `GET` | `/accounts/{id}` | Detalhe da conta |
 | `GET` | `/accounts/{id}/balance` | Saldo |
+| `POST` | `/transfers` | Criar transferência (`Idempotency-Key` obrigatório) |
+| `GET` | `/transfers/{id}` | Consultar transferência |
 
-### Fluxo rápido no Postman
+### Fluxo rápido
 
-1. `POST http://localhost:8080/auth/register`  
-   Body: `{ "email": "a@b.com", "password": "123456" }`
-2. `POST http://localhost:8080/auth/login` (mesmo body) → copiar `token`
-3. Demais requests com header:  
-   `Authorization: Bearer <token>`
+1. **Registrar** — `POST /auth/register`  
+   `{ "email": "a@b.com", "password": "123456" }`  
+   Resposta inclui `accountId`.
+
+2. **Login** — `POST /auth/login` (mesmo body)  
+   Copiar `token` e `refreshToken`.
+
+3. **Transferir** — `POST /transfers`  
+   Headers: `Authorization: Bearer <token>`, `Idempotency-Key: <uuid>`  
+   Body: `{ "sourceAccountId": "...", "destinationAccountId": "...", "amount": 50.00 }`  
+   Resposta inicial: `status: PENDING`. Consulte `GET /transfers/{id}` até `COMPLETED` ou `FAILED`.
+
+4. **Renovar token** — `POST /auth/refresh`  
+   `{ "refreshToken": "<refreshToken>" }`
+
+5. **E-mail** — conferir em `http://localhost:8025` (Mailpit).
 
 ## Testes
 
 ```powershell
 cd C:\Projects\BankFlow
-.\mvnw test
+.\mvnw.cmd test
 ```
 
-Ou por módulo:
+Por módulo:
 
 ```powershell
-.\mvnw -pl auth-service,account-service,api-gateway test
+.\mvnw.cmd -pl auth-service,account-service,transfer-service,api-gateway test
 ```
+
+Os testes usam mocks (`MockMvc`, Mockito) e **não** exigem Docker em execução.
+
+## CI
+
+Workflow em `.github/workflows/ci.yml`: a cada push/PR na `main`, executa `./mvnw -B test` com JDK 21.
 
 ## Estrutura do repositório
 
 ```text
 bankflow/
+├── .github/workflows/   # CI
 ├── api-gateway/
 ├── auth-service/
 ├── account-service/
@@ -166,11 +233,20 @@ bankflow/
 └── mvnw / mvnw.cmd
 ```
 
-## Status atual
+## Status
 
-- **Pronto:** gateway (JWT + rate limit), auth completo, account API + provisionamento no register  
-- **Pendente:** domínio de transferências, uso de RabbitMQ, README operacional de deploy (Dockerfile raiz ainda é stub)
+**Implementado**
 
-## Licença / notas
+- Gateway com JWT, rate limit e roteamento
+- Auth: register, login, refresh token (rotação), `/me`, API interna protegida por API key
+- Contas: CRUD essencial, saldo, ownership via `X-User-Id`
+- Transferências: idempotência, validação de contas, RabbitMQ, settlement, e-mail, `audit_transfer_logs`
+- Observabilidade básica: MDC (`requestId`, `eventId`, `transferId`)
 
-Projeto em desenvolvimento (`0.0.1-SNAPSHOT`). Segredos JWT e senhas do compose são para **ambiente local**; em produção use variáveis fortes e não comite credenciais.
+**Pendente / roadmap**
+
+- Ledger dedicado (`ledger_entries`) em vez de atualizar saldo direto
+- Dockerfiles por serviço e CD (deploy automatizado)
+- Revogação em massa de refresh tokens (logout global)
+
+
