@@ -3,6 +3,7 @@ package com.jaconis.bankflow.auth.controller;
 import com.jaconis.bankflow.auth.dto.AuthResponse;
 import com.jaconis.bankflow.auth.dto.ErrorResponse;
 import com.jaconis.bankflow.auth.dto.LoginRequest;
+import com.jaconis.bankflow.auth.dto.LogoutResponse;
 import com.jaconis.bankflow.auth.dto.MeResponse;
 import com.jaconis.bankflow.auth.dto.RefreshRequest;
 import com.jaconis.bankflow.auth.dto.RegisterRequest;
@@ -81,6 +82,22 @@ public class AuthController {
     @PostMapping("/refresh")
     public AuthResponse refresh(@Valid @RequestBody RefreshRequest request) {
         return authService.refresh(request);
+    }
+
+    @Operation(
+            summary = "Logout global",
+            description = "Revoga todos os refresh tokens ativos do usuário. O JWT de acesso permanece válido até expirar.",
+            security = @SecurityRequirement(name = "bearerAuth")
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "OK",
+                    content = @Content(schema = @Schema(implementation = LogoutResponse.class))),
+            @ApiResponse(responseCode = "401", description = "Não autenticado",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    })
+    @PostMapping("/logout")
+    public LogoutResponse logout(Authentication authentication) {
+        return authService.logout(authentication.getName());
     }
 
     @Operation(

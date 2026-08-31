@@ -161,6 +161,24 @@ class AuthControllerTest {
     }
 
     @Test
+    void logout_ok_returns200() throws Exception {
+        UUID userId = UUID.fromString("11111111-1111-1111-1111-111111111111");
+        when(authService.logout(userId.toString()))
+                .thenReturn(new com.jaconis.bankflow.auth.dto.LogoutResponse("Logout realizado com sucesso", 2));
+
+        var authentication = new UsernamePasswordAuthenticationToken(
+                userId.toString(),
+                null,
+                List.of()
+        );
+
+        mockMvc.perform(post("/auth/logout").principal(authentication))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value("Logout realizado com sucesso"))
+                .andExpect(jsonPath("$.revokedTokens").value(2));
+    }
+
+    @Test
     void login_whenInvalidCredentials_returns401() throws Exception {
         when(authService.login(any())).thenThrow(new InvalidCredentialsException());
 

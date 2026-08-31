@@ -75,6 +75,11 @@ public class OpenApiConfig {
                                 "200", "OK",
                                 "401", "Token ausente ou inválido"
                         )))))
+                .path("/auth/logout", new PathItem().post(securedOp("Auth", "Logout global (revoga refresh tokens)")
+                        .responses(responses(Map.of(
+                                "200", "OK",
+                                "401", "Token ausente ou inválido"
+                        )))))
                 .path("/accounts", new PathItem().post(securedOp("Accounts", "Abrir conta")
                         .responses(responses(Map.of(
                                 "201", "Criada",

@@ -3,6 +3,7 @@ package com.jaconis.bankflow.account.controller;
 import com.jaconis.bankflow.account.dto.AccountExistsResponse;
 import com.jaconis.bankflow.account.dto.AccountResponse;
 import com.jaconis.bankflow.account.dto.BalanceResponse;
+import com.jaconis.bankflow.account.dto.LedgerEntryResponse;
 import com.jaconis.bankflow.account.dto.CreateAccountRequest;
 import com.jaconis.bankflow.account.dto.ErrorResponse;
 import com.jaconis.bankflow.account.service.AccountService;
@@ -24,6 +25,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -94,6 +96,24 @@ public class AccountController {
             @RequestHeader(USER_ID_HEADER) UUID userId
     ) {
         return accountService.getBalance(id, userId);
+    }
+
+    @Operation(summary = "Extrato da conta (ledger)")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "OK"),
+            @ApiResponse(responseCode = "401", description = "X-User-Id ausente",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+            @ApiResponse(responseCode = "403", description = "Conta de outro usuário",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+            @ApiResponse(responseCode = "404", description = "Conta não encontrada",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    })
+    @GetMapping("/{id}/statement")
+    public List<LedgerEntryResponse> getStatement(
+            @PathVariable UUID id,
+            @RequestHeader(USER_ID_HEADER) UUID userId
+    ) {
+        return accountService.getStatement(id, userId);
     }
 
     @Operation(summary = "Verificar se a conta existe (uso interno entre serviços)")

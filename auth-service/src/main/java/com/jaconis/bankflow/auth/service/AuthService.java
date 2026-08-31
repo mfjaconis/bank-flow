@@ -3,6 +3,7 @@ package com.jaconis.bankflow.auth.service;
 import com.jaconis.bankflow.auth.client.AccountClient;
 import com.jaconis.bankflow.auth.dto.AuthResponse;
 import com.jaconis.bankflow.auth.dto.LoginRequest;
+import com.jaconis.bankflow.auth.dto.LogoutResponse;
 import com.jaconis.bankflow.auth.dto.MeResponse;
 import com.jaconis.bankflow.auth.dto.RefreshRequest;
 import com.jaconis.bankflow.auth.dto.RegisterRequest;
@@ -81,6 +82,23 @@ public class AuthService {
     public AuthResponse refresh(RefreshRequest request) {
         User user = refreshTokenService.revokeAndGetUser(request.refreshToken());
         return buildTokenResponse(user, "Token renovado com sucesso");
+    }
+
+    @Transactional
+    public LogoutResponse logout(String userId) {
+        UUID id;
+        try {
+            id = UUID.fromString(userId);
+        } catch (IllegalArgumentException e) {
+            throw new UserNotFoundException();
+        }
+
+        if (!userRepository.existsById(id)) {
+            throw new UserNotFoundException();
+        }
+
+        int revoked = refreshTokenService.revokeAllForUser(id);
+        return new LogoutResponse("Logout realizado com sucesso", revoked);
     }
 
     public MeResponse me(String userId) {

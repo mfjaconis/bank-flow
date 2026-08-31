@@ -8,10 +8,11 @@ import com.jaconis.bankflow.account.entity.AccountStatus;
 import com.jaconis.bankflow.account.exception.AccountAccessDeniedException;
 import com.jaconis.bankflow.account.exception.AccountNotFoundException;
 import com.jaconis.bankflow.account.repository.AccountRepository;
+import com.jaconis.bankflow.account.repository.LedgerEntryRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -33,8 +34,15 @@ class AccountServiceTest {
     @Mock
     AccountRepository accountRepository;
 
-    @InjectMocks
+    @Mock
+    LedgerEntryRepository ledgerEntryRepository;
+
     AccountService accountService;
+
+    @BeforeEach
+    void setUp() {
+        accountService = new AccountService(accountRepository, ledgerEntryRepository);
+    }
 
     @Test
     void create_ok_persistsActiveAccountWithZeroBalance() {

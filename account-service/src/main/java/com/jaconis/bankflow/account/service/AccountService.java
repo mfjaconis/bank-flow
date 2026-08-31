@@ -4,22 +4,27 @@ import com.jaconis.bankflow.account.dto.AccountExistsResponse;
 import com.jaconis.bankflow.account.dto.AccountResponse;
 import com.jaconis.bankflow.account.dto.BalanceResponse;
 import com.jaconis.bankflow.account.dto.CreateAccountRequest;
+import com.jaconis.bankflow.account.dto.LedgerEntryResponse;
 import com.jaconis.bankflow.account.entity.Account;
 import com.jaconis.bankflow.account.exception.AccountAccessDeniedException;
 import com.jaconis.bankflow.account.exception.AccountNotFoundException;
 import com.jaconis.bankflow.account.repository.AccountRepository;
+import com.jaconis.bankflow.account.repository.LedgerEntryRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.UUID;
 
 @Service
 public class AccountService {
 
     private final AccountRepository accountRepository;
+    private final LedgerEntryRepository ledgerEntryRepository;
 
-    public AccountService(AccountRepository accountRepository) {
+    public AccountService(AccountRepository accountRepository, LedgerEntryRepository ledgerEntryRepository) {
         this.accountRepository = accountRepository;
+        this.ledgerEntryRepository = ledgerEntryRepository;
     }
 
     @Transactional
@@ -46,6 +51,24 @@ public class AccountService {
         return accountRepository.findById(accountId)
                 .map(account -> new AccountExistsResponse(true, account.getStatus()))
                 .orElseGet(() -> new AccountExistsResponse(false, null));
+    }
+
+    @Transactional(readOnly = true)
+    public List<LedgerEntryResponse> getStatement(UUID accountId, UUID requesterId) {
+        findOwnedAccount(accountId, requesterId);
+        return ledgerEntryRepository.findByAccountIdOrderByCreatedAtDesc(accountId).stream()
+                .map(entry -> new LedgerEntryResponse(
+                        entry.getId(),
+                        entry.getTransferId(),
+                        entry.getEventId(),
+                        entry.getEntryType(),
+                        entry.getAmount(),
+                        entry.getBalanceAfter(),
+                        entry.getCurrency(),
+                        entry.getDescription(),
+                        entry.getCreatedAt()
+                ))
+                .toList();
     }
 
     private Account findOwnedAccount(UUID accountId, UUID requesterId) {

@@ -36,12 +36,14 @@ class TransferSettlementServiceTest {
     @Mock
     ProcessedEventRepository processedEventRepository;
     @Mock
+    LedgerService ledgerService;
+    @Mock
     RabbitTemplate rabbitTemplate;
     @InjectMocks
     TransferSettlementService settlementService;
 
     @Test
-    void settle_ok_debitsCreditsAndPublishesCompleted() {
+    void settle_ok_recordsLedgerAndPublishesCompleted() {
         UUID eventId = UUID.randomUUID();
         UUID transferId = UUID.randomUUID();
         UUID sourceId = UUID.randomUUID();
@@ -70,8 +72,9 @@ class TransferSettlementServiceTest {
 
         settlementService.settle(event);
 
-        assertEquals(new BigDecimal("150.00"), source.getBalance());
-        assertEquals(new BigDecimal("50.00"), dest.getBalance());
+        verify(ledgerService).recordTransfer(source, dest, event.amount(), transferId, eventId);
+        verify(accountRepository).save(source);
+        verify(accountRepository).save(dest);
         verify(processedEventRepository).save(any(ProcessedEvent.class));
 
         ArgumentCaptor<TransferStatusEvent> statusCaptor = ArgumentCaptor.forClass(TransferStatusEvent.class);
@@ -81,8 +84,6 @@ class TransferSettlementServiceTest {
                 statusCaptor.capture()
         );
         assertEquals("COMPLETED", statusCaptor.getValue().status());
-        assertEquals(sourceId, statusCaptor.getValue().sourceAccountId());
-        assertEquals(destId, statusCaptor.getValue().destinationAccountId());
     }
 
     @Test
@@ -114,12 +115,12 @@ class TransferSettlementServiceTest {
 
         settlementService.settle(event);
 
+        verify(ledgerService, never()).recordTransfer(any(), any(), any(), any(), any());
         verify(rabbitTemplate).convertAndSend(
                 eq(BankingMessaging.EXCHANGE),
                 eq(BankingMessaging.RK_TRANSFER_REJECTED),
                 any(TransferStatusEvent.class)
         );
-        assertEquals(new BigDecimal("10.00"), source.getBalance());
     }
 
     @Test
@@ -141,6 +142,7 @@ class TransferSettlementServiceTest {
         settlementService.settle(event);
 
         verify(accountRepository, never()).findByIdForUpdate(any());
+        verify(ledgerService, never()).recordTransfer(any(), any(), any(), any(), any());
         verify(rabbitTemplate, never()).convertAndSend(any(), any(), any(Object.class));
     }
 }

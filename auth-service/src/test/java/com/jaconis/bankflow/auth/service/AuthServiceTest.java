@@ -184,6 +184,28 @@ class AuthServiceTest {
     }
 
     @Test
+    void logout_ok_revokesAllRefreshTokens() {
+        UUID userId = UUID.fromString("11111111-1111-1111-1111-111111111111");
+        when(userRepository.existsById(userId)).thenReturn(true);
+        when(refreshTokenService.revokeAllForUser(userId)).thenReturn(2);
+
+        var response = authService.logout(userId.toString());
+
+        assertEquals("Logout realizado com sucesso", response.message());
+        assertEquals(2, response.revokedTokens());
+        verify(refreshTokenService).revokeAllForUser(userId);
+    }
+
+    @Test
+    void logout_whenUserMissing_throwsUnauthorized() {
+        UUID userId = UUID.fromString("11111111-1111-1111-1111-111111111111");
+        when(userRepository.existsById(userId)).thenReturn(false);
+
+        assertThrows(UserNotFoundException.class, () -> authService.logout(userId.toString()));
+        verify(refreshTokenService, never()).revokeAllForUser(any());
+    }
+
+    @Test
     void me_ok_returnsUserInfo() {
         UUID userId = UUID.fromString("11111111-1111-1111-1111-111111111111");
         User user = new User();

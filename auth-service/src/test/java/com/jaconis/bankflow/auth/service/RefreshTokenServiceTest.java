@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -112,5 +113,16 @@ class RefreshTokenServiceTest {
                 () -> refreshTokenService.revokeAndGetUser(raw));
 
         verify(refreshTokenRepository, never()).save(any());
+    }
+
+    @Test
+    void revokeAllForUser_ok_delegatesToRepository() {
+        UUID userId = UUID.fromString("11111111-1111-1111-1111-111111111111");
+        when(refreshTokenRepository.revokeAllActiveByUserId(eq(userId), any(Instant.class))).thenReturn(3);
+
+        int revoked = refreshTokenService.revokeAllForUser(userId);
+
+        assertEquals(3, revoked);
+        verify(refreshTokenRepository).revokeAllActiveByUserId(eq(userId), any(Instant.class));
     }
 }

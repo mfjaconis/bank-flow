@@ -16,6 +16,7 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.UUID;
 
 @Service
 public class RefreshTokenService {
@@ -61,6 +62,11 @@ public class RefreshTokenService {
 
         return userRepository.findById(token.getUserId())
                 .orElseThrow(InvalidRefreshTokenException::new);
+    }
+
+    @Transactional
+    public int revokeAllForUser(UUID userId) {
+        return refreshTokenRepository.revokeAllActiveByUserId(userId, Instant.now());
     }
 
     static String hash(String rawToken) {

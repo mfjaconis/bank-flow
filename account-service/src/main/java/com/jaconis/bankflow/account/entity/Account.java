@@ -84,6 +84,14 @@ public class Account {
     }
 
     public void debit(BigDecimal amount) {
+        applyDebit(amount);
+    }
+
+    public void credit(BigDecimal amount) {
+        applyCredit(amount);
+    }
+
+    BigDecimal applyDebit(BigDecimal amount) {
         if (amount == null || amount.signum() <= 0) {
             throw new IllegalArgumentException("Valor de débito inválido");
         }
@@ -91,12 +99,14 @@ public class Account {
             throw new IllegalStateException("Saldo insuficiente");
         }
         this.balance = this.balance.subtract(amount);
+        return this.balance;
     }
 
-    public void credit(BigDecimal amount) {
+    BigDecimal applyCredit(BigDecimal amount) {
         if (amount == null || amount.signum() <= 0) {
             throw new IllegalArgumentException("Valor de crédito inválido");
         }
         this.balance = this.balance.add(amount);
+        return this.balance;
     }
 }

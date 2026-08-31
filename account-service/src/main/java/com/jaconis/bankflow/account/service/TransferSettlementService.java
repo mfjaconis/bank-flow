@@ -23,15 +23,18 @@ public class TransferSettlementService {
 
     private final AccountRepository accountRepository;
     private final ProcessedEventRepository processedEventRepository;
+    private final LedgerService ledgerService;
     private final RabbitTemplate rabbitTemplate;
 
     public TransferSettlementService(
             AccountRepository accountRepository,
             ProcessedEventRepository processedEventRepository,
+            LedgerService ledgerService,
             RabbitTemplate rabbitTemplate
     ) {
         this.accountRepository = accountRepository;
         this.processedEventRepository = processedEventRepository;
+        this.ledgerService = ledgerService;
         this.rabbitTemplate = rabbitTemplate;
     }
 
@@ -62,8 +65,7 @@ public class TransferSettlementService {
             return;
         }
 
-        source.debit(event.amount());
-        destination.credit(event.amount());
+        ledgerService.recordTransfer(source, destination, event.amount(), event.transferId(), event.eventId());
         accountRepository.save(source);
         accountRepository.save(destination);
 

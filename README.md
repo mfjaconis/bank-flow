@@ -56,7 +56,7 @@ RabbitMQ (COMPLETED / FAILED) ──► transfer-service
 | Serviço | Porta | Responsabilidades |
 |---------|-------|-------------------|
 | `api-gateway` | 8080 | JWT, rate limit, roteamento, Swagger agregado |
-| `auth-service` | 8084 | Register, login, refresh token, `/me`; provisiona conta no registro |
+| `auth-service` | 8084 | Register, login, refresh token, logout global, `/me`; provisiona conta no registro |
 | `account-service` | 8081 | Contas, saldo, settlement de transferências (consumer RabbitMQ) |
 | `transfer-service` | 8082 | Transferências com idempotência, publish/consume de eventos, e-mail, auditoria |
 
@@ -174,9 +174,11 @@ O gateway valida o JWT e injeta `X-User-Id` e `X-User-Role`. **Não** envie esse
 | Método | Path | Descrição |
 |--------|------|-----------|
 | `GET` | `/auth/me` | Usuário autenticado |
+| `POST` | `/auth/logout` | Revoga todos os refresh tokens ativos (logout global) |
 | `POST` | `/accounts` | Abrir conta |
 | `GET` | `/accounts/{id}` | Detalhe da conta |
 | `GET` | `/accounts/{id}/balance` | Saldo |
+| `GET` | `/accounts/{id}/statement` | Extrato (lançamentos do ledger) |
 | `POST` | `/transfers` | Criar transferência (`Idempotency-Key` obrigatório) |
 | `GET` | `/transfers/{id}` | Consultar transferência |
 
@@ -197,7 +199,10 @@ O gateway valida o JWT e injeta `X-User-Id` e `X-User-Role`. **Não** envie esse
 4. **Renovar token** — `POST /auth/refresh`  
    `{ "refreshToken": "<refreshToken>" }`
 
-5. **E-mail** — conferir em `http://localhost:8025` (Mailpit).
+5. **Logout global** — `POST /auth/logout` (com JWT)  
+   Invalida todos os refresh tokens; o access token segue válido até expirar.
+
+6. **E-mail** — conferir em `http://localhost:8025` (Mailpit).
 
 ## Testes
 
@@ -238,15 +243,13 @@ bankflow/
 **Implementado**
 
 - Gateway com JWT, rate limit e roteamento
-- Auth: register, login, refresh token (rotação), `/me`, API interna protegida por API key
-- Contas: CRUD essencial, saldo, ownership via `X-User-Id`
+- Auth: register, login, refresh token (rotação), logout global, `/me`, API interna protegida por API key
+- Contas: CRUD essencial, saldo, extrato (`ledger_entries`), ownership via `X-User-Id`
 - Transferências: idempotência, validação de contas, RabbitMQ, settlement, e-mail, `audit_transfer_logs`
 - Observabilidade básica: MDC (`requestId`, `eventId`, `transferId`)
 
 **Pendente / roadmap**
 
-- Ledger dedicado (`ledger_entries`) em vez de atualizar saldo direto
 - Dockerfiles por serviço e CD (deploy automatizado)
-- Revogação em massa de refresh tokens (logout global)
 
 
