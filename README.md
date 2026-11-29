@@ -2,7 +2,17 @@
 
 [![CI](https://github.com/mfjaconis/bank-flow/actions/workflows/ci.yml/badge.svg)](https://github.com/mfjaconis/bank-flow/actions/workflows/ci.yml)
 
-Plataforma bancária em microserviços com **Java 21** e **Spring Boot**. O cliente fala apenas com o **API Gateway**; autenticação, contas e transferências ficam em serviços separados, com processamento assíncrono via **RabbitMQ**.
+Plataforma bancária de portfólio para abertura de contas, consulta de saldo e extrato e transferências entre contas. O projeto explora desafios de sistemas financeiros distribuídos com **Java 21**, **Spring Boot** e **RabbitMQ**, sem movimentar dinheiro real.
+
+O cliente acessa o **API Gateway**; autenticação, contas e transferências ficam em serviços independentes.
+
+**Interface web:** [BankFlow Frontend (Angular)](https://github.com/mfjaconis/bank-flow-frontend).
+
+## Funcionalidades
+
+- Cadastro, login, renovação de tokens e logout.
+- Abertura de contas, consulta de saldo e extrato.
+- Transferências assíncronas com consulta de status, idempotência, auditoria e notificação por e-mail.
 
 ## Stack
 
@@ -21,17 +31,21 @@ Plataforma bancária em microserviços com **Java 21** e **Spring Boot**. O clie
 
 ## Arquitetura
 
-```text
-Cliente (Postman / front)
-        │
-        ▼
-  api-gateway :8080
-   ├─ JWT na borda → injeta X-User-Id / X-User-Role
-   ├─ Rate limit (Redis)
-   └─ Rotas:
-        /auth/**      → auth-service      :8084
-        /accounts/**  → account-service   :8081
-        /transfers/** → transfer-service  :8082
+```mermaid
+flowchart TD
+    UI[Cliente Angular ou Postman] --> GW[API Gateway]
+    GW --> AUTH[Auth Service]
+    GW --> ACC[Account Service]
+    GW --> TR[Transfer Service]
+    GW --> REDIS[(Redis)]
+    AUTH --> ADB[(Auth DB)]
+    ACC --> CDB[(Accounts DB)]
+    TR --> TDB[(Transfers DB)]
+    AUTH --> ACC
+    TR --> AUTH
+    TR <--> MQ[RabbitMQ]
+    MQ <--> ACC
+    TR --> MAIL[Mailpit SMTP]
 ```
 
 ### Fluxo de transferência (assíncrono)
@@ -62,6 +76,14 @@ RabbitMQ (COMPLETED / FAILED) ──► transfer-service
 
 No **registro**, o `auth-service` chama o `account-service` via HTTP. Se a criação da conta falhar, o usuário é removido (rollback) e a API responde `503`.
 
+## Decisões técnicas e trade-offs
+
+- **Microserviços:** separação entre autenticação, contas e transferências para explorar limites de domínio e comunicação distribuída. A contrapartida é maior complexidade operacional e necessidade de tratar falhas entre serviços.
+- **RabbitMQ:** permite iniciar transferências sem bloquear a resposta HTTP até o settlement. O status é consultado posteriormente; a idempotência documentada busca evitar duplicidade de processamento.
+- **PostgreSQL:** bancos separados por serviço; operações financeiras exigem consistência transacional e tratamento de concorrência.
+- **Redis:** suporte ao rate limiting na borda; a dependência deve ser considerada nos cenários de indisponibilidade.
+- **Segurança:** JWT e rotação de refresh tokens; chamadas internas e confiança nos headers do gateway precisam ser protegidas em qualquer implantação pública.
+
 ## Pré-requisitos
 
 - JDK 21+
@@ -70,9 +92,11 @@ No **registro**, o `auth-service` chama o `account-service` via HTTP. Se a cria�
 
 ## Infraestrutura local
 
-Na raiz do projeto:
+Clone o repositório e suba a infraestrutura a partir da raiz:
 
-```powershell
+```bash
+git clone https://github.com/mfjaconis/bank-flow.git
+cd bank-flow
 docker compose up -d
 ```
 
@@ -84,6 +108,8 @@ docker compose up -d
 | Mailpit | SMTP `1025`, UI `8025` | — |
 
 Bancos criados no init: `auth`, `accounts`, `transfers`.
+
+**Atenção:** portas publicadas e credenciais padrão abaixo são exclusivas do ambiente local. Não exponha PostgreSQL, Redis, RabbitMQ, Mailpit ou serviços internos à internet. Em produção, use secrets externos e credenciais próprias, sem defaults conhecidos.
 
 ## Variáveis de ambiente
 
@@ -132,24 +158,24 @@ INTERNAL_API_KEY=bankflow-local-internal-api-key
 
 Com a infra Docker ativa, suba **nesta ordem** (terminais separados):
 
+Execute cada comando em um terminal separado, sempre a partir da raiz do repositório.
+
+**Windows (PowerShell):**
+
 ```powershell
-cd C:\Projects\BankFlow
+.\mvnw.cmd -pl account-service spring-boot:run
+.\mvnw.cmd -pl auth-service spring-boot:run
+.\mvnw.cmd -pl transfer-service spring-boot:run
+.\mvnw.cmd -pl api-gateway spring-boot:run
+```
 
-# 1) account-service (auth depende dele no register)
-cd account-service
-..\mvnw.cmd spring-boot:run
+**Linux / macOS:**
 
-# 2) auth-service
-cd ..\auth-service
-..\mvnw.cmd spring-boot:run
-
-# 3) transfer-service (RabbitMQ + Mailpit + auth para e-mail)
-cd ..\transfer-service
-..\mvnw.cmd spring-boot:run
-
-# 4) api-gateway
-cd ..\api-gateway
-..\mvnw.cmd spring-boot:run
+```bash
+./mvnw -pl account-service spring-boot:run
+./mvnw -pl auth-service spring-boot:run
+./mvnw -pl transfer-service spring-boot:run
+./mvnw -pl api-gateway spring-boot:run
 ```
 
 Swagger do gateway: `http://localhost:8080/swagger-ui.html`
@@ -185,30 +211,37 @@ O gateway valida o JWT e injeta `X-User-Id` e `X-User-Role`. **Não** envie esse
 ### Fluxo rápido
 
 1. **Registrar** — `POST /auth/register`  
-   `{ "email": "a@b.com", "password": "123456" }`  
+   `{ "email": "demo@example.com", "password": "DemoLocal#2026" }`  
    Resposta inclui `accountId`.
 
 2. **Login** — `POST /auth/login` (mesmo body)  
    Copiar `token` e `refreshToken`.
 
-3. **Transferir** — `POST /transfers`  
+3. **Preparar contas** — registre um segundo usuário, guarde os IDs das duas contas e confirme que a origem possui saldo suficiente usando o endpoint de saldo. Caso não haja saldo, utilize somente o mecanismo de preparação de dados local validado no projeto; o fluxo não pressupõe um endpoint de depósito.
+
+4. **Transferir** — `POST /transfers`  
    Headers: `Authorization: Bearer <token>`, `Idempotency-Key: <uuid>`  
    Body: `{ "sourceAccountId": "...", "destinationAccountId": "...", "amount": 50.00 }`  
    Resposta inicial: `status: PENDING`. Consulte `GET /transfers/{id}` até `COMPLETED` ou `FAILED`.
 
-4. **Renovar token** — `POST /auth/refresh`  
+5. **Renovar token** — `POST /auth/refresh`  
    `{ "refreshToken": "<refreshToken>" }`
 
-5. **Logout global** — `POST /auth/logout` (com JWT)  
+6. **Logout global** — `POST /auth/logout` (com JWT)  
    Invalida todos os refresh tokens; o access token segue válido até expirar.
 
-6. **E-mail** — conferir em `http://localhost:8025` (Mailpit).
+7. **E-mail** — conferir em `http://localhost:8025` (Mailpit).
 
 ## Testes
 
 ```powershell
-cd C:\Projects\BankFlow
 .\mvnw.cmd test
+```
+
+Linux / macOS:
+
+```bash
+./mvnw test
 ```
 
 Por módulo:
@@ -250,6 +283,15 @@ bankflow/
 
 **Pendente / roadmap**
 
-- Dockerfiles por serviço e CD (deploy automatizado)
+- [ ] Dockerfiles por serviço e execução completa via Docker Compose.
+- [ ] CD e ambiente demonstrativo.
+- [ ] Revisar garantias transacionais, concorrência, retries e Transactional Outbox.
+- [ ] Ampliar testes de integração e publicar cobertura JaCoCo.
+- [ ] Evoluir observabilidade distribuída e registrar ADRs.
+- [ ] Adicionar screenshots reais e vídeo de demonstração.
+
+## Escopo
+
+Projeto de portfólio, não destinado a operações financeiras reais. As garantias de segurança e confiabilidade precisam ser validadas antes de qualquer uso produtivo.
 
 
